@@ -17,9 +17,10 @@
       <div class="focus"><div class="focus-top">Seu foco de hoje</div><div class="focus-main"><div><h2 id="focusTitle">Um passo de cada vez.</h2><p id="focusCaption">Adicione metas e acompanhe seu progresso ao longo do dia.</p></div><div class="ring" id="progressRing"><span id="progressPercent">0%</span></div></div></div>
       <div class="score"><span class="score-label">Produtividade de hoje</span><div class="score-value" id="scoreValue">0%</div><small id="scoreCaption"><strong>Vamos começar</strong> — cada meta concluída conta.</small></div>
     </section>
-    <div class="content"><section><div class="section-head"><h2>Metas de hoje</h2><span class="count" id="taskCount">0 metas</span></div><div class="task-list" id="taskList"></div><form class="add-box" id="taskForm"><h3>Adicionar uma meta</h3><div class="fields"><input id="taskInput" maxlength="100" placeholder="Ex.: preparar proposta para cliente" aria-label="Descrição da meta" required /><select id="taskTime" aria-label="Horário"><option value="">Sem horário</option><option>08:00</option><option>09:00</option><option>10:00</option><option>11:00</option><option>12:00</option><option>13:00</option><option>14:00</option><option>15:00</option><option>16:00</option><option>17:00</option><option>18:00</option><option>19:00</option></select><button class="add-btn" type="submit">+ Adicionar</button></div></form></section>
+    <div class="content"><section><div class="section-head"><h2>Metas de hoje</h2><span class="count" id="taskCount">0 metas</span></div><div class="task-list" id="taskList"></div><form class="add-box" id="taskForm"><h3>Adicionar uma meta</h3><div class="fields"><input id="taskInput" maxlength="100" placeholder="Ex.: preparar proposta para cliente" aria-label="Descrição da meta" required /><select id="taskTime" aria-label="Horário"><option value="">Sem horário</option><option>08:00</option><option>09:00</option><option>10:00</option><option>11:00</option><option>12:00</option><option>13:00</option><option>14:00</option><option>15:00</option><option>16:00</option><option>17:00</option><option>18:00</option><option>19:00</option></select><button class="add-btn" type="submit">+ Adicionar</button></div></form>
+      <section class="side-card" style="margin-top:16px"><div class="section-head"><h2>Histórico recente</h2><span class="count">Últimos 7 dias</span></div><div id="historyList" class="task-list"></div></section></section>
       <aside class="side"><section class="side-card"><h3>Seu nível</h3><div class="level"><div class="level-icon" id="levelIcon">✦</div><div><strong id="levelName">Em preparação</strong><small id="levelDetail">Conclua sua primeira meta</small></div></div><div class="bar"><span id="levelBar"></span></div></section><section class="side-card"><h3>Um lembrete gentil</h3><p class="tips" id="tipText">Produtividade não é fazer tudo. É avançar no que importa, com intenção.</p></section></aside>
-    </div><p class="footer-note">Suas metas ficam salvas neste navegador.</p>
+    </div><p class="footer-note">Metas e histórico ficam salvos neste navegador.</p>
   </main>
   <script>
     (() => {
@@ -29,9 +30,21 @@
       document.getElementById('headerDate').textContent = date.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
       document.getElementById('todayLabel').textContent = date.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
       let tasks = [];
-      try { const saved = JSON.parse(localStorage.getItem(key) || '{}'); tasks = saved.date === dateKey && Array.isArray(saved.tasks) ? saved.tasks : []; } catch (_) { tasks = []; }
+      let days = {};
+      try {
+        const saved = JSON.parse(localStorage.getItem(key) || '{}');
+        if (saved.days && typeof saved.days === 'object') days = saved.days;
+        else if (saved.date && Array.isArray(saved.tasks)) days[saved.date] = saved.tasks;
+        tasks = Array.isArray(days[dateKey]) ? days[dateKey] : [];
+      } catch (_) { tasks = []; days = {}; }
       const esc = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
-      const save = () => localStorage.setItem(key, JSON.stringify({date:dateKey,tasks}));
+      const save = () => { days[dateKey] = tasks; localStorage.setItem(key, JSON.stringify({days})); renderHistory(); };
+      const renderHistory = () => {
+        const history = Object.keys(days).filter(day => day !== dateKey && Array.isArray(days[day]) && days[day].length).sort().reverse().slice(0,7);
+        const target = document.getElementById('historyList');
+        if (!history.length) { target.innerHTML = '<div class="empty"><strong>Seu histórico começa hoje.</strong>As metas de cada dia aparecerão aqui.</div>'; return; }
+        target.innerHTML = history.map(day => { const items = days[day]; const done = items.filter(item => item.done).length; const pct = Math.round(done / items.length * 100); const label = new Date(`${day}T12:00:00`).toLocaleDateString('pt-BR',{weekday:'short',day:'numeric',month:'short'}); return `<article class="task"><div class="task-info"><span class="task-title">${esc(label)} · ${pct}% concluído</span><div class="task-meta"><span class="tag">${done} de ${items.length} metas</span></div></div></article>`; }).join('');
+      };
       const render = () => {
         const list = document.getElementById('taskList');
         const completed = tasks.filter(task => task.done).length;
@@ -51,6 +64,7 @@
       document.getElementById('taskForm').addEventListener('submit', event => { event.preventDefault(); const input=document.getElementById('taskInput'); const title=input.value.trim(); if(!title)return; tasks.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),title,time:document.getElementById('taskTime').value,done:false}); save(); render(); input.value=''; document.getElementById('taskTime').value=''; input.focus(); });
       document.getElementById('taskList').addEventListener('click', event => { const button=event.target.closest('button'); if(!button)return; if(button.dataset.toggle){tasks=tasks.map(task=>task.id===button.dataset.toggle?{...task,done:!task.done}:task);} else if(button.dataset.delete){tasks=tasks.filter(task=>task.id!==button.dataset.delete);} save(); render(); });
       render();
+      renderHistory();
     })();
   </script>
 </body>
